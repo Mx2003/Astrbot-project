@@ -1,0 +1,70 @@
+services:
+  astrbot:
+    image: soulter/astrbot@sha256:a61961325f7af86edc983648649e60533fd09f5c9804916c003b7d1f6ebaf465
+    container_name: astrbot
+    restart: always
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      - TZ=Asia/Shanghai
+    volumes:
+      - ./data:/AstrBot/data
+      - /etc/localtime:/etc/localtime:ro
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:6185/', timeout=3)"
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+    networks:
+      astrbot_network:
+        aliases:
+          - astrbot
+
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: astrbot-nginx
+    restart: always
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      astrbot:
+        condition: service_healthy
+    ports:
+      - "6185:6185"
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - /etc/localtime:/etc/localtime:ro
+    networks:
+      - astrbot_network
+
+  napcat:
+    image: mlikiowa/napcat-docker@sha256:9254ec12af101576c5eeb4910847abd1d219297bc6d9a35c52511e12500f0f45
+    container_name: napcat
+    restart: always
+    depends_on:
+      - astrbot
+    dns:
+      - 127.0.0.11
+    ports:
+      - "6099:6099"
+    environment:
+      - TZ=Asia/Shanghai
+      - ACCOUNT=${QQ_ACCOUNT:-}
+      - WSR_URL=ws://astrbot:6199/ws
+    volumes:
+      - ./napcat-data/QQ:/root/.config/QQ
+      - ./napcat-data/app-config:/app/.config/QQ
+      - ./napcat-data/napcat:/app/napcat/config
+      - /etc/localtime:/etc/localtime:ro
+    networks:
+      - astrbot_network
+
+networks:
+  astrbot_network:
+    name: astrbot_network
+    driver: bridge
